@@ -1,0 +1,69 @@
+version: "3.9"
+
+services:
+  localstack:
+    image: localstack/localstack:2.3
+    container_name: localstack
+    environment:
+      - SERVICES=dynamodb
+      - EDGE_PORT=4566
+      - AWS_DEFAULT_REGION=us-east-1
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack-data:/var/lib/localstack
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  product-service:
+    build:
+      context: ./src/product-service
+    container_name: product-service
+    ports:
+      - "8081:8080"
+    depends_on:
+      - localstack
+      - rabbitmq
+
+  shopping-cart-service:
+    build:
+      context: ./src/cart-service
+    container_name: shopping-cart-service
+    environment:
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_REGION=us-east-1
+      - CARTS_TABLE=shopping-carts
+      - CCA_SERVICE_URL=http://cca-service:8080/credit-card-authorizer/authorize
+      - DYNAMODB_ENDPOINT=http://localstack:4566
+      - AWS_ENDPOINT_URL_DYNAMODB=http://localstack:4566
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASS=guest
+      - ORDERS_QUEUE_NAME=orders
+    ports:
+      - "8082:8080"
+    depends_on:
+      - localstack
+      - rabbitmq
+      - cca-service
+
+  cca-service:
+    build:
+      context: ./src/cca-service
+    container_name: cca-service
+    ports:
+      - "8083:8080"
+
+volumes:
+  localstack-data:
+
